@@ -1,4 +1,5 @@
 name: Publish macOS installer
+run-name: Publish macOS ${{ inputs.version }} (${{ inputs.arch }})
 on:
   workflow_dispatch:
     inputs:
@@ -31,7 +32,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: publish-macos
+  group: publish-macos-${{ inputs.version }}-${{ inputs.arch }}
   cancel-in-progress: false
 jobs:
   publish:
@@ -113,7 +114,7 @@ jobs:
           暂不支持 Alpha 补帧、局部卡帧修复与 DXV Alpha。
           NOTES
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --title "Flick macOS $VERSION 测试版" --notes-file release-notes.md --prerelease --latest=false
+            gh release create "$tag" --title "Flick macOS $VERSION 测试版" --notes-file release-notes.md --prerelease --latest=false || gh release view "$tag" >/dev/null
           fi
           gh release upload "$tag" "$FILE_NAME"
           if [ "$ARCH" != "universal" ]; then
