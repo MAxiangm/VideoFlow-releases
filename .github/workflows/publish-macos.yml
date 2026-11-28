@@ -61,7 +61,7 @@ jobs:
           assert arch in ["arm64", "x64", "universal"]
           if arch != "universal":
               source = urllib.parse.urlparse(os.environ["SOURCE_ARTIFACT_URL"])
-              assert source.scheme == "https" and re.fullmatch(r"productionresults[a-z0-9]+\\.blob\\.core\\.windows\\.net", source.hostname or "")
+              assert source.scheme == "https" and re.fullmatch(r"productionresults[a-z0-9]+\.blob\.core\.windows\.net", source.hostname or "")
           assert os.environ["FILE_NAME"] in [f"Flick-{version}-macos-{arch}-test.pkg", f"Flick-{version}-macos-{arch}.pkg"]
           PY
           curl --fail --location --retry 2 --max-time 900 "$ARTIFACT_URL" --output installer-artifact.zip
