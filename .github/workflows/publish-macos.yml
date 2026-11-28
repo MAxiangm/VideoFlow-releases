@@ -116,7 +116,28 @@ jobs:
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --title "Flick macOS $VERSION 测试版" --notes-file release-notes.md --prerelease --latest=false || gh release view "$tag" >/dev/null
           fi
-          gh release upload "$tag" "$FILE_NAME"
+          upload_verified() {
+            local file="$1" expected="$2" api existing digest draft
+            api=$(gh release view "$tag" --json apiUrl --jq '.apiUrl')
+            existing=$(gh api "$api" --jq ".assets[] | select(.name == \"$file\") | .id")
+            if [ -n "$existing" ]; then
+              digest=$(gh api "repos/$GH_REPO/releases/assets/$existing" --jq '.digest // ""')
+              if [ "$digest" = "sha256:$expected" ]; then
+                echo "Already verified: $file"
+                return
+              fi
+              draft=$(gh api "$api" --jq '.draft')
+              if [ "$draft" != "true" ]; then
+                echo "Refusing to replace a published version asset: $file" >&2
+                exit 1
+              fi
+              gh release delete-asset "$tag" "$file" --yes
+            fi
+            gh release upload "$tag" "$file"
+          }
+          upload_verified "$FILE_NAME" "$EXPECTED_SHA256"
           if [ "$ARCH" != "universal" ]; then
-            gh release upload "$tag" "Flick-$VERSION-macos-$ARCH-native-sources.tar.gz"
+            source_file="Flick-$VERSION-macos-$ARCH-native-sources.tar.gz"
+            source_sha=$(sha256sum "$source_file" | cut -d' ' -f1)
+            upload_verified "$source_file" "$source_sha"
           fi
