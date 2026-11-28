@@ -6,6 +6,10 @@ on:
         description: Short-lived URL for the verified installer-only artifact
         required: true
         type: string
+      source_artifact_url:
+        description: Verified native-source artifact URL (required for architecture packages)
+        required: false
+        type: string
       sha256:
         description: Verified SHA-256 of the raw PKG
         required: true
@@ -35,6 +39,7 @@ jobs:
     timeout-minutes: 20
     env:
       ARTIFACT_URL: ${{ inputs.artifact_url }}
+      SOURCE_ARTIFACT_URL: ${{ inputs.source_artifact_url }}
       EXPECTED_SHA256: ${{ inputs.sha256 }}
       VERSION: ${{ inputs.version }}
       ARCH: ${{ inputs.arch }}
@@ -54,6 +59,9 @@ jobs:
           assert re.fullmatch(r"[0-9a-f]{64}", os.environ["EXPECTED_SHA256"])
           arch = os.environ["ARCH"]
           assert arch in ["arm64", "x64", "universal"]
+          if arch != "universal":
+              source = urllib.parse.urlparse(os.environ["SOURCE_ARTIFACT_URL"])
+              assert source.scheme == "https" and re.fullmatch(r"productionresults[a-z0-9]+\\.blob\\.core\\.windows\\.net", source.hostname or "")
           assert os.environ["FILE_NAME"] in [f"Flick-{version}-macos-{arch}-test.pkg", f"Flick-{version}-macos-{arch}.pkg"]
           PY
           curl --fail --location --retry 2 --max-time 900 "$ARTIFACT_URL" --output installer-artifact.zip
@@ -70,6 +78,26 @@ jobs:
           assert digest == os.environ["EXPECTED_SHA256"], "PKG SHA-256 mismatch"
           assert open(filename, "rb").read(4) == b"xar!", "Expected an Apple flat package"
           print("Verified installer:", filename, os.path.getsize(filename), digest)
+          PY
+      - name: Prepare corresponding native sources
+        if: inputs.arch != 'universal'
+        shell: bash
+        run: |
+          curl --fail --location --retry 2 --max-time 900 "$SOURCE_ARTIFACT_URL" --output native-source-artifact.zip
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil, zipfile
+          version, arch = os.environ["VERSION"], os.environ["ARCH"]
+          name = f"Flick-{version}-macos-{arch}-native-sources.tar.gz"
+          with zipfile.ZipFile("native-source-artifact.zip") as archive:
+              files = {pathlib.PurePosixPath(item.filename).name: item for item in archive.infolist() if not item.is_dir()}
+              manifest = json.loads(archive.read(files["build-manifest.json"]))
+              assert manifest["version"] == version and manifest["arch"] == arch
+              assert manifest["nativeSources"]["file"] == name and files[name].file_size <= 2 * 1024**3
+              with archive.open(files[name]) as src, open(name, "wb") as dst:
+                  shutil.copyfileobj(src, dst)
+          digest = hashlib.file_digest(open(name, "rb"), "sha256").hexdigest()
+          assert digest == manifest["nativeSources"]["sha256"], "Native source archive hash mismatch"
+          print("Verified corresponding sources:", name, digest)
           PY
       - name: Publish isolated Mac release
         shell: bash
@@ -88,3 +116,6 @@ jobs:
             gh release create "$tag" --title "Flick macOS $VERSION 测试版" --notes-file release-notes.md --prerelease --latest=false
           fi
           gh release upload "$tag" "$FILE_NAME"
+          if [ "$ARCH" != "universal" ]; then
+            gh release upload "$tag" "Flick-$VERSION-macos-$ARCH-native-sources.tar.gz"
+          fi
