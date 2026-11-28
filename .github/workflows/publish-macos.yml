@@ -14,6 +14,12 @@ on:
         description: Numeric app version
         required: true
         type: string
+      arch:
+        description: Installer architecture
+        required: true
+        type: choice
+        options: [arm64, x64, universal]
+        default: arm64
       file_name:
         description: PKG asset name
         required: true
@@ -31,6 +37,7 @@ jobs:
       ARTIFACT_URL: ${{ inputs.artifact_url }}
       EXPECTED_SHA256: ${{ inputs.sha256 }}
       VERSION: ${{ inputs.version }}
+      ARCH: ${{ inputs.arch }}
       FILE_NAME: ${{ inputs.file_name }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -45,7 +52,9 @@ jobs:
           version = os.environ["VERSION"]
           assert re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version)
           assert re.fullmatch(r"[0-9a-f]{64}", os.environ["EXPECTED_SHA256"])
-          assert os.environ["FILE_NAME"] in [f"Flick-{version}-macos-arm64-test.pkg", f"Flick-{version}-macos-arm64.pkg"]
+          arch = os.environ["ARCH"]
+          assert arch in ["arm64", "x64", "universal"]
+          assert os.environ["FILE_NAME"] in [f"Flick-{version}-macos-{arch}-test.pkg", f"Flick-{version}-macos-{arch}.pkg"]
           PY
           curl --fail --location --retry 2 --max-time 900 "$ARTIFACT_URL" --output installer-artifact.zip
           python3 - <<'PY'
@@ -68,10 +77,10 @@ jobs:
           tag="macos-v$VERSION"
           cat > release-notes.md <<'NOTES'
           Apple Silicon Mac 测试版，要求 macOS 14 或以上。
-          
+
           双击 PKG 按提示安装到应用程序，首次打开自动注册 Finder 视频快速操作。
           默认使用 macOS 皮肤，支持独立签名更新通道：自动检查和下载，由用户确认打开系统安装器。
-          
+
           当前安装包尚未经过 Apple 公证；系统拦截时可在“隐私与安全性”中选择“仍要打开”。
           暂不支持 Alpha 补帧、局部卡帧修复与 DXV Alpha。
           NOTES
