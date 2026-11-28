@@ -76,7 +76,7 @@ jobs:
         run: |
           tag="macos-v$VERSION"
           cat > release-notes.md <<'NOTES'
-          Apple Silicon Mac 测试版，要求 macOS 14 或以上。
+          Mac 测试版，支持 Apple 芯片和 Intel，要求 macOS 14 或以上。
 
           双击 PKG 按提示安装到应用程序，首次打开自动注册 Finder 视频快速操作。
           默认使用 macOS 皮肤，支持独立签名更新通道：自动检查和下载，由用户确认打开系统安装器。
